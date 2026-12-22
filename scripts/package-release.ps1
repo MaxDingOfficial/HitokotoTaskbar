@@ -15,6 +15,7 @@ if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $publishPath 'README.md') -Force
 $docsPath = Join-Path $publishPath 'docs'
 New-Item -ItemType Directory -Path $docsPath -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\settings-preview.png') -Destination $docsPath -Force
 Get-ChildItem -LiteralPath (Join-Path $projectRoot 'docs') -File -Filter '*.md' | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $docsPath $_.Name) -Force
 }

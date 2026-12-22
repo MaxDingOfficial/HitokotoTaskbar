@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using HitokotoTaskbar.Core;
 using HitokotoTaskbar.UI;
 using Xunit;
@@ -13,6 +14,86 @@ namespace HitokotoTaskbar.WindowsTests;
 
 public sealed class SettingsWindowTests
 {
+    [Fact]
+    public Task NavigationKeepsDraftAndInvalidInputReturnsToItsPage() => StaTest.RunAsync(scope =>
+    {
+        AppSettings? saved = null;
+        var original = new AppSettings { ShowOnAllDisplays = true, LastQuote = new() { Text = "月色入窗" } };
+        var window = scope.Own(new SettingsWindow(original, "已识别 35 个交互控件", s => { saved = s; return null; }));
+        var content = (FrameworkElement)window.Content;
+        void Layout()
+        {
+            var size = new Size(790, 615);
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            content.UpdateLayout();
+        }
+        T Control<T>(string name) where T : FrameworkElement => Assert.IsType<T>(window.FindName(name));
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Layout();
+        var save = Assert.Single(Descendants<Button>(window), b => Equals(b.Content, "保存设置"));
+        Click(Control<Button>("AllCategories"));
+        Assert.Equal("已选 12 项", Control<TextBlock>("CategorySummary").Text);
+        Click(Control<Button>("ClearCategories"));
+        Assert.Equal("不限分类", Control<TextBlock>("CategorySummary").Text);
+        Control<TextBox>("RefreshIntervalMinutes").Text = "10";
+        Control<RadioButton>("AppearanceNav").IsChecked = true;
+        Layout();
+        Control<Slider>("OpacityControl").Value = 0.65;
+        Control<TextBox>("FontSizeField").Text = "18";
+        Control<CheckBox>("ShowQuoteIcon").IsChecked = false;
+        Control<TextBox>("TextColor").Text = "#AABBCC";
+        var preview = Control<TextBlock>("QuotePreview");
+        Assert.Equal("月色入窗", preview.Text);
+        Assert.Equal(0.65, preview.Opacity);
+        Assert.Equal(18, preview.FontSize);
+        Assert.Equal(Color.FromRgb(170, 187, 204), Assert.IsType<SolidColorBrush>(preview.Foreground).Color);
+        Assert.Equal(1, original.Opacity);
+        Assert.True(original.ShowQuoteIcon);
+        Control<TextBox>("TextColor").Text = "#xyz";
+        Control<RadioButton>("GeneralNav").IsChecked = true;
+        Layout();
+        Click(save);
+        Assert.Null(saved);
+        Assert.True(Control<RadioButton>("AppearanceNav").IsChecked);
+        Assert.Contains("#F5EAF8", Control<TextBlock>("ErrorText").Text);
+        Control<TextBox>("TextColor").Text = "#FADEFE";
+        Click(save);
+        Assert.NotNull(saved);
+        Assert.Equal(10, saved.RefreshIntervalMinutes);
+        Assert.Equal("#FADEFE", saved.TextColor);
+        Assert.Equal(0.65, saved.Opacity);
+        Assert.True(saved.ShowOnAllDisplays);
+    });
+
+    [Fact]
+    public Task DisplayDropdownRendersReadableNamesAndCancelLeavesSettingsUnchanged() => StaTest.RunAsync(async scope =>
+    {
+        var original = new AppSettings { MonitorDeviceName = "Disconnected test monitor", AutoStart = false };
+        bool saved = false;
+        var window = scope.Own(new SettingsWindow(original, "测试", _ => { saved = true; return null; }));
+        window.Show();
+        Assert.IsType<RadioButton>(window.FindName("DisplayNav")).IsChecked = true;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var picker = Assert.IsType<ComboBox>(window.FindName("MonitorPicker"));
+        Assert.Contains("未连接", picker.SelectedItem.ToString());
+        picker.IsDropDownOpen = true;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Assert.True(picker.IsDropDownOpen);
+        var popup = Assert.IsType<Popup>(picker.Template.FindName("PART_Popup", picker));
+        Assert.True(popup.IsOpen);
+        Assert.True(popup.Child.RenderSize.Width >= picker.ActualWidth - 1);
+        picker.SelectedValue = "*";
+        picker.IsDropDownOpen = false;
+        Assert.Equal("所有显示器（同时显示）", picker.SelectedItem.ToString());
+        Assert.IsType<CheckBox>(window.FindName("AutoStart")).IsChecked = true;
+        Assert.Single(Descendants<Button>(window), b => Equals(b.Content, "取消"))
+            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.False(saved);
+        Assert.False(original.AutoStart);
+        Assert.Equal("Disconnected test monitor", original.MonitorDeviceName);
+    });
+
     [Fact]
     public Task CanChangeChineseCategorySelectionAndLengthWithoutEditingTheUrl() => StaTest.RunAsync(scope =>
     {

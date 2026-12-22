@@ -1,0 +1,210 @@
+<Window x:Class="HitokotoTaskbar.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="806" Height="656" MinWidth="670" MinHeight="450"
+        WindowStartupLocation="CenterScreen" ShowActivated="False"
+        Background="#1D1B26" Foreground="#F4F2FA" FontFamily="Microsoft YaHei UI" FontSize="14"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <ResourceDictionary Source="SettingsStyles.xaml"/>
+    </Window.Resources>
+    <Grid Background="#1D1B26">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="181"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="#16151E" BorderBrush="#302D3C" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,23,14,19">
+                <StackPanel DockPanel.Dock="Top" Margin="8,0,0,32">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Background="#CBB2FA" CornerRadius="9" Width="34" Height="34">
+                            <Path Fill="#302043" Width="19" Height="14" Stretch="Fill"
+                                  Data="M0,14 L0,9 C0,4 3,1 8,0 L8,3 C5,4 4,6 4,7 L8,7 L8,14 Z M11,14 L11,9 C11,4 14,1 19,0 L19,3 C16,4 15,6 15,7 L19,7 L19,14 Z"/>
+                        </Border>
+                        <TextBlock Text="Hitokoto" FontFamily="Segoe UI" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,2"/>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock x:Name="BuildLabel" DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="10,0,0,0"/>
+                <StackPanel x:Name="NavigationPanel" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <RadioButton x:Name="ContentNav" GroupName="Section" Content="内容与刷新" Style="{StaticResource Navigation}"
+                                 Tag="M2 3 H20 V16 H10 L5 20 V16 H2 Z M6 8 H16 M6 12 H12"/>
+                    <RadioButton x:Name="DisplayNav" GroupName="Section" Content="显示位置" Style="{StaticResource Navigation}"
+                                 Tag="M2 3 H22 V17 H2 Z M12 17 V21 M7 21 H17"/>
+                    <RadioButton x:Name="AppearanceNav" GroupName="Section" Content="文字样式" Style="{StaticResource Navigation}"
+                                 Tag="M2 19 L9 2 L16 19 M5 13 H13 M17 9 H23 M20 9 V19 M18 19 H22"/>
+                    <RadioButton x:Name="GeneralNav" GroupName="Section" Content="通用设置" Style="{StaticResource Navigation}"
+                                 Tag="M2 5 H6 M12 5 H22 M2 12 H14 M20 12 H22 M2 19 H6 M12 19 H22 M6 5 A3 3 0 1 1 12 5 A3 3 0 1 1 6 5 M14 12 A3 3 0 1 1 20 12 A3 3 0 1 1 14 12 M6 19 A3 3 0 1 1 12 19 A3 3 0 1 1 6 19"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="PageTitle" Margin="32,24,32,19" FontSize="24" FontWeight="SemiBold"/>
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" PanningMode="VerticalOnly">
+                <StackPanel Margin="32,0,32,20">
+                    <Border x:Name="PreviewBanner" Height="100" CornerRadius="12" Margin="0,0,0,24">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0.4" EndPoint="1,0.12">
+                                <GradientStop Color="#302444" Offset="0"/>
+                                <GradientStop Color="#45305F" Offset="0.59"/>
+                                <GradientStop Color="#8062A8" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid ClipToBounds="True">
+                            <Viewbox HorizontalAlignment="Right" VerticalAlignment="Bottom" Height="98" IsHitTestVisible="False">
+                                <Canvas Width="290" Height="100">
+                                    <Ellipse Canvas.Left="201" Canvas.Top="12" Width="49" Height="49" Fill="#18FFFFFF"/>
+                                    <Ellipse Canvas.Left="209" Canvas.Top="20" Width="33" Height="33" Fill="#FFE7CC"/>
+                                    <Path Data="M 0,100 Q 32,93 66,80 L 115,62 L 139,68 L 181,46 L 221,61 L 267,42 L290,47 L290,87 Q290,100 277,100 Z" Fill="#9E82BB"/>
+                                    <Path Data="M 22,100 L 84,87 L 137,71 L 159,75 L 201,59 L 230,69 L 270,54 L 290,57 L290,87 Q290,100 277,100 Z" Fill="#6D528F"/>
+                                    <Path Data="M 70,100 Q 116,90 148,86 L176,80 L205,83 L244,66 L268,70 L290,61 L290,87 Q290,100 277,100 Z" Fill="#4D386B"/>
+                                    <Path Data="M 147,100 Q 220,88 247,82 L290,70 L290,87 Q290,100 277,100 Z" Fill="#34284D"/>
+                                    <Path Data="M 117,22 L118,26 L122,27 L118,28 L117,32 L116,28 L112,27 L116,26 Z M 261,16 L262,19 L265,20 L262,21 L261,24 L260,21 L257,20 L260,19 Z" Fill="#EAD9FF"/>
+                                    <Path Stroke="#EAD9FF" StrokeThickness="1.6" StrokeStartLineCap="Round" Data="M73 48 h1 M165 17 h1 M186 32 h1 M139 46 h1 M251 36 h1 M95 15 h1"/>
+                                </Canvas>
+                            </Viewbox>
+                            <Border CornerRadius="12" IsHitTestVisible="False">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00302444" Offset="0"/>
+                                        <GradientStop Color="#9134274B" Offset="0.55"/>
+                                        <GradientStop Color="#0034274B" Offset="0.86"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <Grid Margin="21,12,114,10">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <TextBlock Text="任务栏预览" Foreground="#D9C6F5" FontSize="12"/>
+                                <TextBlock x:Name="QuotePreview" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <StackPanel x:Name="ContentPage">
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="ClearCategories" Content="清空" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Click="OnClearCategories"/>
+                            <Button x:Name="AllCategories" Content="全选" DockPanel.Dock="Right" Margin="0,0,8,0" Style="{StaticResource LinkButton}" Click="OnAllCategories"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="句子分类" Style="{StaticResource GroupHeading}"/>
+                                <TextBlock x:Name="CategorySummary" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <UniformGrid x:Name="CategoryGrid" Columns="4" Margin="-4,0,-4,0"/>
+                        <Border Background="{StaticResource Line}" Height="1" Margin="0,20"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="最短字数" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="MinimumSentenceLength" AutomationProperties.Name="最短字数" Tag="字"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="最长字数" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="MaximumSentenceLength" AutomationProperties.Name="最长字数" Tag="字"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="自动刷新间隔" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RefreshIntervalMinutes" AutomationProperties.Name="自动刷新间隔" Tag="分钟"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0" Text="最短字数填 0 表示不限。刷新间隔可设为 1–1440 分钟。"/>
+                    </StackPanel>
+                    <StackPanel x:Name="DisplayPage" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="显示器"/>
+                        <ComboBox x:Name="MonitorPicker" AutomationProperties.Name="显示器" SelectedValuePath="Device">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,22" Text="选择所有显示器时，每块屏各显示一句。单击文字只刷新当前屏。"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="左边距"/>
+                                <TextBox x:Name="HorizontalOffset" AutomationProperties.Name="左边距" Tag="DIP"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="垂直偏移"/>
+                                <TextBox x:Name="VerticalOffset" AutomationProperties.Name="垂直偏移" Tag="DIP"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="最大宽度"/>
+                                <TextBox x:Name="MaxWidthField" AutomationProperties.Name="最大宽度" Tag="DIP"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,20" Text="垂直偏移为 0 时文字居中。空间不足时文字会缩短或隐藏。"/>
+                        <Border Background="{StaticResource Line}" Height="1" Margin="0,0,0,16"/>
+                        <TextBlock Text="任务栏状态" Style="{StaticResource GroupHeading}"/>
+                        <TextBlock x:Name="DiagnosticStatus" Style="{StaticResource Caption}" Margin="0,9,0,0" ToolTipService.ShowDuration="30000"/>
+                    </StackPanel>
+                    <StackPanel x:Name="AppearancePage" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="字体" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="TypefaceName" AutomationProperties.Name="字体名称"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="字号" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="FontSizeField" AutomationProperties.Name="字号" Tag="DIP"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,18,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="文字颜色" Style="{StaticResource FieldLabel}"/>
+                                <DockPanel>
+                                    <Button x:Name="ColorButton" AutomationProperties.Name="选择文字颜色" ToolTip="选择文字颜色"
+                                            Click="OnPickColor" Padding="7" MinWidth="39" Margin="0,0,8,0">
+                                        <Border x:Name="ColorSwatch" Width="22" Height="22" CornerRadius="4"/>
+                                    </Button>
+                                    <TextBox x:Name="TextColor" AutomationProperties.Name="文字颜色"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <DockPanel Margin="0,0,0,9">
+                                    <TextBlock x:Name="OpacityPercent" Foreground="{StaticResource Accent}" FontSize="13" DockPanel.Dock="Right"/>
+                                    <TextBlock Text="不透明度" FontSize="13"/>
+                                </DockPanel>
+                                <Slider x:Name="OpacityControl" AutomationProperties.Name="文字不透明度" Minimum="0.1" Maximum="1" Height="39"
+                                        VerticalContentAlignment="Center" SmallChange="0.01" LargeChange="0.1" IsMoveToPointEnabled="True"/>
+                            </StackPanel>
+                        </Grid>
+                        <Border Background="{StaticResource Line}" Height="1" Margin="0,24,0,3"/>
+                        <CheckBox x:Name="ShowQuoteIcon" Style="{StaticResource Switch}" Content="显示引号"/>
+                        <CheckBox x:Name="EnableTransitions" Style="{StaticResource Switch}" Content="切换时淡入"/>
+                    </StackPanel>
+                    <StackPanel x:Name="GeneralPage" Visibility="Collapsed">
+                        <TextBlock Text="后台运行" Style="{StaticResource GroupHeading}"/>
+                        <CheckBox x:Name="ShowTrayIcon" Style="{StaticResource Switch}" Content="显示托盘图标" Tag="隐藏图标后，重新运行程序也能打开设置。"/>
+                        <CheckBox x:Name="AutoStart" Style="{StaticResource Switch}" Content="开机自动启动" Tag="仅在当前用户登录 Windows 时启动。"/>
+                        <CheckBox x:Name="AutomaticallyCheckForUpdates" Style="{StaticResource Switch}" Content="自动检查更新" Tag="发现新的正式版时，打开 GitHub 下载页。"/>
+                        <TextBlock Text="一言接口" Style="{StaticResource GroupHeading}" Margin="0,28,0,12"/>
+                        <TextBox x:Name="ApiUrl" AutomationProperties.Name="API 地址"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" Text="自定义接口须使用 HTTPS。分类和字数按“内容与刷新”中的设置请求。"/>
+                        <Button Content="恢复官方接口" HorizontalAlignment="Left" Style="{StaticResource LinkButton}" Margin="-5,7,0,0" Click="OnRestoreApi"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2" BorderThickness="0,1,0,0" Background="#1A1822" BorderBrush="{StaticResource Line}" Padding="30,16">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="取消" MinWidth="84" IsCancel="True" Click="OnCancel" Margin="0,0,10,0"/>
+                        <Button Content="保存设置" IsDefault="True" Background="#CEB5FF" BorderBrush="#CEB5FF" FontWeight="SemiBold"
+                                Foreground="#27173C" Click="OnSave" MinWidth="104"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ErrorText" Foreground="#FFADBD" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"
+                               FontSize="12" AutomationProperties.LiveSetting="Assertive"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
