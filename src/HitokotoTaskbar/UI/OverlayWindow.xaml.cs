@@ -11,9 +11,13 @@ namespace HitokotoTaskbar.UI;
 
 public partial class OverlayWindow : Window
 {
+    public const string RefreshingStatus = "正在换一句…";
     private IDisposable? _style;
     private AppSettings _settings = new();
     private string _text = "正在获取一言…";
+    private HitokotoQuote? _quote;
+    private string? _status;
+    private bool _applied;
     public event Action? NextRequested;
     public event Action? MenuRequested;
     public nint Handle { get; private set; }
@@ -32,11 +36,14 @@ public partial class OverlayWindow : Window
     public void InitializeHandle() => new WindowInteropHelper(this).EnsureHandle();
     public void Apply(AppSettings settings, HitokotoQuote? quote, string? status = null)
     {
-        _settings = settings;
-        _text = (quote?.Text ?? "暂时没有一言，点击重试")
+        if (_applied && ReferenceEquals(_settings, settings) && _quote == quote && _status == status) return;
+        _applied = true;
+        (_settings, _quote, _status) = (settings, quote, status);
+        var refreshing = status == RefreshingStatus;
+        _text = (quote?.Text ?? (refreshing ? RefreshingStatus : "暂时没有一言，点击重试"))
             .Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
             .Replace('\u2028', ' ').Replace('\u2029', ' ');
-        QuoteText.Text = (settings.ShowQuoteIcon ? "❝  " : "") + _text;
+        QuoteText.Text = (refreshing && quote is not null ? "↻  " : settings.ShowQuoteIcon ? "❝  " : "") + _text;
         QuoteText.FontFamily = new FontFamily(settings.FontFamily);
         QuoteText.FontSize = settings.FontSize;
         QuoteText.Foreground = (SolidColorBrush)new BrushConverter().ConvertFromString(settings.TextColor)!;

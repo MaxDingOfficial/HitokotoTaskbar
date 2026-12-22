@@ -11,6 +11,10 @@ public sealed record HitokotoQuote
     public string? Uuid { get; init; }
     public DateTimeOffset FetchedAt { get; init; }
 
+    public bool Matches(HitokotoQuote other) =>
+        (!string.IsNullOrWhiteSpace(Uuid) && string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)) ||
+        string.Concat(Text.Where(c => !char.IsWhiteSpace(c))) == string.Concat(other.Text.Where(c => !char.IsWhiteSpace(c)));
+
     [JsonIgnore]
     public string TooltipText
     {

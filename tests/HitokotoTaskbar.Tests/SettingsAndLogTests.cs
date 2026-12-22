@@ -36,9 +36,11 @@ public sealed class SettingsAndLogTests : IDisposable
             ShowTrayIcon = false, AutoStart = true,
             LastQuote = new() { Text = "你好，世界。", Source = "测试出处", Author = "测试作者", Uuid = "uuid", FetchedAt = DateTimeOffset.UtcNow }
         };
+        settings.LastQuotesByDisplay["DISPLAY2"] = new() { Text = "第二块屏的缓存" };
         store.Save(settings);
         var loaded = store.Load();
         Assert.Equal(settings.LastQuote, loaded.LastQuote);
+        Assert.Equal("第二块屏的缓存", loaded.LastQuotesByDisplay["display2"].Text);
         Assert.Equal(settings.FontFamily, loaded.FontFamily);
         Assert.Equal(settings.FontSize, loaded.FontSize);
         Assert.Equal(settings.TextColor, loaded.TextColor);

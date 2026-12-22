@@ -67,9 +67,70 @@ public sealed class HitokotoServiceTests
         for (var i = 0; i < 10; i++)
             Assert.Equal(FetchStatus.Throttled, (await service.FetchAsync(new AppSettings(), TestContext.Current.CancellationToken)).Status);
         Assert.Equal(1, count);
-        clock.Advance(TimeSpan.FromSeconds(15));
+        clock.Advance(HitokotoService.MinimumRequestInterval);
         Assert.Equal(FetchStatus.Success, (await service.FetchAsync(new AppSettings(), TestContext.Current.CancellationToken)).Status);
         Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public async Task FetchDifferentRetriesIdenticalUuidOrVisibleText()
+    {
+        var clock = new ManualTimeProvider();
+        var bodies = new Queue<string>([
+            """{"hitokoto":"接口重复 ID","uuid":"known"}""",
+            """{"hitokoto":"副屏 的句子","uuid":"different"}""",
+            """{"hitokoto":"新的一句","uuid":"fresh"}"""
+        ]);
+        using var client = Client((_, _) =>
+        {
+            clock.Advance(HitokotoService.MinimumRequestInterval);
+            return Task.FromResult(Json(bodies.Dequeue()));
+        });
+        using var service = new HitokotoService(client, clock);
+        var result = await service.FetchDifferentAsync(new AppSettings(),
+            [new() { Text = "主屏旧句", Uuid = "known" }, new() { Text = "副屏的句子", Uuid = "second" }],
+            TestContext.Current.CancellationToken);
+        Assert.Equal(FetchStatus.Success, result.Status);
+        Assert.Equal("新的一句", result.Quote?.Text);
+        Assert.Empty(bodies);
+    }
+
+    [Fact]
+    public async Task RepeatedSentenceCannotReplaceDistinctCachedQuotes()
+    {
+        var clock = new ManualTimeProvider();
+        var calls = 0;
+        using var client = Client((_, _) =>
+        {
+            calls++;
+            clock.Advance(HitokotoService.MinimumRequestInterval);
+            return Task.FromResult(Json(ValidJson));
+        });
+        using var service = new HitokotoService(client, clock);
+        var result = await service.FetchDifferentAsync(new AppSettings(), [new() { Text = "生活明朗，万物可爱。" }],
+            TestContext.Current.CancellationToken);
+        Assert.Equal(FetchStatus.Failed, result.Status);
+        Assert.Null(result.Quote);
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task AdjacentDisplayRequestsWaitForPacingInsteadOfDroppingTheSecond()
+    {
+        var requestTimes = new List<long>();
+        var clock = TimeProvider.System;
+        using var client = Client((_, _) =>
+        {
+            requestTimes.Add(clock.GetTimestamp());
+            return Task.FromResult(Json($$"""{"hitokoto":"句子 {{requestTimes.Count}}"}"""));
+        });
+        using var service = new HitokotoService(client);
+        var first = await service.FetchDifferentAsync(new AppSettings(), [], TestContext.Current.CancellationToken);
+        Assert.Equal(FetchStatus.Success, first.Status);
+        var second = await service.FetchDifferentAsync(new AppSettings(), [first.Quote!], TestContext.Current.CancellationToken);
+        Assert.Equal(FetchStatus.Success, second.Status);
+        Assert.Equal("句子 2", second.Quote?.Text);
+        Assert.Equal(2, requestTimes.Count);
     }
 
     [Fact]

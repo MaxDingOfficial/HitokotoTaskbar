@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using HitokotoTaskbar.Core;
 using HitokotoTaskbar.Native;
+using HitokotoTaskbar.Services;
 using HitokotoTaskbar.UI;
 using Xunit;
 
@@ -16,6 +17,37 @@ namespace HitokotoTaskbar.WindowsTests;
 
 public sealed class WindowIntegrationTests
 {
+    [Fact]
+    public Task MenuPopupHasVisibleBoundsInsideTheTargetWorkArea() => StaTest.RunAsync(scope =>
+    {
+        var monitor = TaskbarProbe.EnumerateMonitors().FirstOrDefault(m => m.IsPrimary);
+        Assert.SkipWhen(monitor is null, "No interactive monitor is available.");
+        var screen = monitor!;
+        var menu = scope.Own(new ActionMenuWindow([new("下一句", () => { }), new("设置", () => { }), new("退出程序", () => { })]));
+        var before = GetForegroundWindow();
+        menu.ShowAt(screen, screen.WorkArea.Right - 2, screen.WorkArea.Bottom + 2);
+        var hwnd = new WindowInteropHelper(menu).Handle;
+        var popup = NativeWindow.Inspect(hwnd);
+        Assert.True(popup.IsVisible);
+        Assert.InRange(popup.Bounds.Height, (int)(80 * screen.Scale), screen.WorkArea.Height);
+        Assert.True(popup.Bounds.Left >= screen.WorkArea.Left && popup.Bounds.Right <= screen.WorkArea.Right);
+        Assert.True(popup.Bounds.Top >= screen.WorkArea.Top && popup.Bounds.Bottom <= screen.WorkArea.Bottom);
+        Assert.Equal(before, GetForegroundWindow());
+        menu.Close();
+    });
+
+    [Fact]
+    public Task NativeTrayMenuHasRefreshAndExitCommands() => StaTest.RunAsync(_ =>
+    {
+        var refreshed = 0;
+        using var menu = TrayService.CreateContextMenu(() =>
+            [new("刷新所有显示器", () => refreshed++), new("退出程序", () => { })]);
+        Assert.Equal(2, menu.Items.Count);
+        Assert.Equal("退出程序", menu.Items[1].Text);
+        Assert.IsType<System.Windows.Forms.ToolStripMenuItem>(menu.Items[0]).PerformClick();
+        Assert.Equal(1, refreshed);
+    });
+
     [Fact]
     public Task OverlayHandleHasRequiredNoActivateStylesAndMouseActivateResponse() => StaTest.RunAsync(scope =>
     {

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -15,6 +16,8 @@ namespace HitokotoTaskbar;
 public partial class App : Application
 {
     internal static string VersionName => typeof(App).Assembly.GetName().Version!.ToString(3);
+    internal static string DisplayVersion =>
+        typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', 2)[0] ?? VersionName;
     private AppLog _log = null!;
     private SettingsStore _store = null!;
     private AppSettings _settings = new();
@@ -35,7 +38,9 @@ public partial class App : Application
     private IReadOnlyList<TaskbarSnapshot> _lastSnapshots = [];
     private GitHubRelease? _pendingUpdate;
     private string _placementStatus = "正在检查任务栏空白区域…";
-    private string _fetchStatus = "";
+    private readonly Queue<string> _refreshQueue = new();
+    private readonly Dictionary<string, string> _fetchStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private string? _refreshingDisplay;
     private bool _exiting, _sessionLocked, _smoke;
     private int _layoutVersion;
     private int _successfulFetches;
@@ -87,9 +92,7 @@ public partial class App : Application
             _probe = new TaskbarProbe();
             _foregroundAtStartup = GetForegroundWindow();
             _overlays = new TaskbarOverlays(BeginFetch, ShowMenu);
-            _overlays.Apply(_settings, _settings.LastQuote);
-            _tray = new TrayService();
-            _tray.MenuRequested += ShowMenu;
+            _tray = new TrayService(() => MenuActions(null));
             _tray.SettingsRequested += ShowSettings;
             _tray.SetVisible(_settings.ShowTrayIcon);
             // A stable, hidden top-level HWND receives Explorer broadcasts even when every
@@ -121,7 +124,6 @@ public partial class App : Application
             }
             _log.Write("程序启动。" + (_smoke ? "隔离冒烟测试模式。" : ""));
             BeginPlacement();
-            BeginFetch();
             if (e.Args.Contains("--settings")) ShowSettings();
             if (_smoke)
             {
@@ -154,39 +156,78 @@ public partial class App : Application
             default: ShowSettings(); break;
         }
     }
-    private void BeginFetch()
+    private string[] ActiveDisplays() => _lastSnapshots.Select(snapshot => snapshot.Monitor.DeviceName).ToArray();
+    private IReadOnlyDictionary<string, HitokotoQuote> ActiveQuotes() => DisplayQuoteCache.Select(_settings, ActiveDisplays());
+    private void RefreshPresentation() => _overlays?.Apply(_settings, ActiveQuotes(), _fetchStatuses);
+
+    private void BeginFetch() => QueueRefresh(ActiveDisplays());
+    private void BeginFetch(string device) => QueueRefresh([device]);
+
+    private void QueueRefresh(IEnumerable<string> devices)
     {
-        if (_exiting || _fetchTask is { IsCompleted: false }) return;
-        _fetchTask = FetchAsync();
-    }
-    private async Task FetchAsync()
-    {
-        try
+        if (_exiting) return;
+        var active = ActiveDisplays().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var device in devices)
         {
-            var result = await _api.FetchAsync(_settings.Copy(), _stop.Token);
-            if (_exiting) return;
-            if (result.Status == FetchStatus.Success && result.Quote is { } quote)
-            {
-                _settings.LastQuote = quote;
-                _successfulFetches++;
-                _firstFetchedAt ??= quote.FetchedAt;
-                _fetchStatus = "";
-                // All settings writes are serialized on the dispatcher, including settings
-                // changes, so an older cache snapshot can never overwrite newer preferences.
-                try { _store.Save(_settings.Copy()); }
-                catch (Exception ex) { _log.Write("语句已获取，但缓存写入失败。", ex); _fetchStatus = "缓存未能保存。"; }
-                _tray?.SetText("Hitokoto Taskbar · " + quote.Text);
-            }
-            else
-            {
-                _fetchStatus = result.Status == FetchStatus.Throttled ? "刷新过于频繁，请稍后再试。" : "暂时无法获取新语句，保留上次内容。";
-                if (result.Status == FetchStatus.Failed) _log.Write("一言获取失败：" + result.Error);
-            }
-            _overlays?.Apply(_settings, _settings.LastQuote, _fetchStatus);
-            BeginPlacement();
+            if (!active.Contains(device) || string.Equals(device, _refreshingDisplay, StringComparison.OrdinalIgnoreCase) ||
+                _refreshQueue.Contains(device, StringComparer.OrdinalIgnoreCase)) continue;
+            _refreshQueue.Enqueue(device);
+            _fetchStatuses[device] = OverlayWindow.RefreshingStatus;
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { _log.Write("刷新语句异常，保留当前语句。", ex); }
+        if (_refreshQueue.Count == 0) return;
+        RefreshPresentation();
+        if (_fetchTask is not { IsCompleted: false }) _fetchTask = FetchQueuedAsync();
+    }
+
+    private async Task FetchQueuedAsync()
+    {
+        while (!_exiting && _refreshQueue.TryDequeue(out var device))
+        {
+            if (!ActiveDisplays().Contains(device, StringComparer.OrdinalIgnoreCase))
+            {
+                _fetchStatuses.Remove(device);
+                continue;
+            }
+            _refreshingDisplay = device;
+            try
+            {
+                var excluded = ActiveQuotes().Values.ToArray();
+                var result = await _api.FetchDifferentAsync(_settings.Copy(), excluded, _stop.Token);
+                if (_exiting) return;
+                var active = ActiveDisplays();
+                if (!active.Contains(device, StringComparer.OrdinalIgnoreCase))
+                {
+                    _fetchStatuses.Remove(device);
+                    continue;
+                }
+                _fetchStatuses.Remove(device);
+                if (result.Status == FetchStatus.Success && result.Quote is { } quote && !ActiveQuotes().Values.Any(quote.Matches))
+                {
+                    _settings.LastQuotesByDisplay[device] = quote;
+                    if (string.Equals(device, active[0], StringComparison.OrdinalIgnoreCase)) _settings.LastQuote = quote;
+                    _successfulFetches++;
+                    _firstFetchedAt ??= quote.FetchedAt;
+                    try { _store.Save(_settings.Copy()); }
+                    catch (Exception ex) { _log.Write("语句已获取，但缓存写入失败。", ex); _fetchStatuses[device] = "缓存未能保存。"; }
+                    _tray?.SetText("Hitokoto Taskbar · " + (_settings.LastQuote?.Text ?? quote.Text));
+                }
+                else
+                {
+                    _fetchStatuses[device] = result.Error ?? "未找到不同的句子，保留上次内容。";
+                    if (result.Status == FetchStatus.Failed) _log.Write("一言获取失败：" + result.Error);
+                }
+                RefreshPresentation();
+                BeginPlacement();
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                _log.Write("刷新语句异常，保留当前语句。", ex);
+                _fetchStatuses[device] = "暂时无法刷新，保留当前语句。";
+                if (!_exiting) RefreshPresentation();
+            }
+            finally { _refreshingDisplay = null; }
+        }
     }
     private void BeginPlacement()
     {
@@ -201,7 +242,11 @@ public partial class App : Application
             int version = _layoutVersion;
             var snapshots = await _probe.ProbeDisplaysAsync(_settings.MonitorDeviceName, _settings.ShowOnAllDisplays, _stop.Token);
             if (_exiting || version != _layoutVersion) return;
+            var previousDisplays = ActiveDisplays();
             _lastSnapshots = snapshots;
+            var activeDisplays = ActiveDisplays();
+            foreach (var removed in _fetchStatuses.Keys.Where(device => !activeDisplays.Contains(device, StringComparer.OrdinalIgnoreCase)).ToArray())
+                _fetchStatuses.Remove(removed);
             var status = snapshots.Count switch
             {
                 0 => "没有可用显示器，等待恢复。",
@@ -211,7 +256,9 @@ public partial class App : Application
             if (status != _placementStatus) { _placementStatus = status; _log.Write(status); }
             _settingsWindow?.UpdateStatus(status);
             if (_sessionLocked) { _overlays?.ConcealAll(); _menu?.Close(); return; }
+            RefreshPresentation();
             _overlays?.Place(snapshots);
+            QueueRefresh(activeDisplays.Except(previousDisplays, StringComparer.OrdinalIgnoreCase));
             TryOpenPendingUpdate();
         }
         catch (OperationCanceledException) { }
@@ -257,31 +304,33 @@ public partial class App : Application
     {
         if (e.Mode == PowerModes.Resume) StateChanged();
     }
-    private IEnumerable<MenuAction> MenuActions()
+    private IEnumerable<MenuAction> MenuActions(string? device)
     {
-        yield return new("下一句", BeginFetch);
-        yield return new("复制当前语句", () => _ = CopyQuoteAsync());
+        yield return new(device is null && _settings.ShowOnAllDisplays ? "刷新所有显示器" : "下一句",
+            () => { if (device is null) BeginFetch(); else BeginFetch(device); });
+        yield return new("复制当前语句", () => _ = CopyQuoteAsync(device));
         yield return new("打开一言官网", OpenWebsite);
         yield return new("设置", ShowSettings);
         yield return new("检查更新", () => BeginUpdateCheck(true));
         yield return new("开机自动启动", ToggleStartup, _settings.AutoStart);
         yield return new("退出程序", () => _ = ExitAsync());
     }
-    private void ShowMenu()
+    private void ShowMenu(string device)
     {
         if (_exiting) return;
         try
         {
             _menu?.Close();
-            _menu = new ActionMenuWindow(MenuActions());
+            _menu = new ActionMenuWindow(MenuActions(device));
             _menu.Closed += (_, _) => _menu = null;
             _menu.ShowNearCursor();
         }
         catch (Exception ex) { _log.Write("显示菜单失败。", ex); }
     }
-    private async Task CopyQuoteAsync()
+    private async Task CopyQuoteAsync(string? device)
     {
-        if (_settings.LastQuote is not { } quote) return;
+        var target = device ?? ActiveDisplays().FirstOrDefault();
+        if (target is null || !ActiveQuotes().TryGetValue(target, out var quote)) return;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             try { Clipboard.SetText(quote.Text); return; }
@@ -378,6 +427,7 @@ public partial class App : Application
         try
         {
             updated.LastQuote = _settings.LastQuote;
+            updated.LastQuotesByDisplay = _settings.LastQuotesByDisplay;
             updated.LastOpenedUpdateVersion = _settings.LastOpenedUpdateVersion;
             updated = updated.Validated();
             if (startupChanged && !_smoke) _startup.SetEnabled(updated.AutoStart);
@@ -387,7 +437,7 @@ public partial class App : Application
             _refreshTimer.Interval = TimeSpan.FromMinutes(_settings.RefreshIntervalMinutes);
             _refreshTimer.Start();
             _tray?.SetVisible(_settings.ShowTrayIcon);
-            _overlays?.Apply(_settings, _settings.LastQuote);
+            RefreshPresentation();
             if (!_settings.AutomaticallyCheckForUpdates) _pendingUpdate = null;
             if (enabledUpdateCheck) BeginUpdateCheck(false);
             StateChanged();
@@ -462,13 +512,13 @@ public partial class App : Application
         var diagnostic = overlays.Values.FirstOrDefault();
         await WriteJsonAsync(path, new
         {
-            version = VersionName, at = DateTimeOffset.Now, mode = "isolated-smoke-test",
+            version = VersionName, displayVersion = DisplayVersion, at = DateTimeOffset.Now, mode = "isolated-smoke-test",
             foregroundAtStartup = _foregroundAtStartup.ToInt64(), foregroundAtEnd = GetForegroundWindow().ToInt64(),
             overlayVisible = overlays.Values.Any(overlay => overlay.IsVisible), overlayHandle = diagnostic?.Handle,
             overlayDiagnostic = diagnostic,
             overlays, snapshots = snapshots.Select(SnapshotForJson),
             updateCheck = new { status = updateCheck.Status.ToString(), latestVersion = updateCheck.LatestVersion?.ToString(3), updateCheck.Error },
-            quote = _settings.LastQuote, fetchStatus = _fetchStatus, snapshot = SnapshotForJson(snapshots.FirstOrDefault()),
+            quote = _settings.LastQuote, displayQuotes = ActiveQuotes(), fetchStatuses = _fetchStatuses, snapshot = SnapshotForJson(snapshots.FirstOrDefault()),
             successfulFetches = _successfulFetches, firstFetchedAt = _firstFetchedAt,
             elapsedSeconds = seconds, cpuSeconds = Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds,
             workingSetBytes = Environment.WorkingSet,

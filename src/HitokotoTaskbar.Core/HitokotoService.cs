@@ -10,7 +10,7 @@ public sealed record FetchResult(FetchStatus Status, HitokotoQuote? Quote = null
 /// <summary>One reusable client, bounded responses, asynchronous I/O and a shared request cooldown.</summary>
 public sealed class HitokotoService : IDisposable
 {
-    public static readonly TimeSpan MinimumRequestInterval = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan MinimumRequestInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
     public const int MaximumResponseBytes = 64 * 1024;
     private readonly HttpClient _client;
@@ -35,6 +35,34 @@ public sealed class HitokotoService : IDisposable
             MaxConnectionsPerServer = 1
         }) { Timeout = Timeout.InfiniteTimeSpan };
         _time = timeProvider ?? TimeProvider.System;
+    }
+
+    /// <summary>Serial callers may wait for normal pacing, but never retry during a server backoff.</summary>
+    public async Task<FetchResult> FetchDifferentAsync(AppSettings settings, IReadOnlyCollection<HitokotoQuote> excluded,
+        CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            while (true)
+            {
+                TimeSpan wait;
+                lock (_gate)
+                {
+                    if (_disposed) return new(FetchStatus.Failed, Error: "请求服务已经退出。");
+                    wait = _hasRequested ? _cooldown - _time.GetElapsedTime(_lastRequestTimestamp) : TimeSpan.Zero;
+                    if (_requestActive || (wait > TimeSpan.Zero && _cooldown > MinimumRequestInterval))
+                        return new(FetchStatus.Throttled, Error: "一言 API 正在限流，请稍后再试。");
+                }
+                if (wait <= TimeSpan.Zero) break;
+                // OS timers have coarser precision than the monotonic request clock.
+                // Round up and recheck instead of dropping the request on an early wake.
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(wait.TotalMilliseconds)), _time, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            var result = await FetchAsync(settings, cancellationToken).ConfigureAwait(false);
+            if (result.Quote is null || !excluded.Any(result.Quote.Matches)) return result;
+        }
+        return new(FetchStatus.Failed, Error: "接口连续返回已显示的句子，保留原内容。");
     }
 
     public async Task<FetchResult> FetchAsync(AppSettings settings, CancellationToken cancellationToken = default)

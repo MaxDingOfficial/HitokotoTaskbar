@@ -32,7 +32,6 @@ public sealed class ActionMenuWindow : Window
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         Width = 216;
-        SizeToContent = SizeToContent.Height;
         var stack = new StackPanel { Margin = new Thickness(5) };
         foreach (var action in actions)
         {
@@ -97,17 +96,29 @@ public sealed class ActionMenuWindow : Window
         GetCursorPos(out var cursor);
         var monitors = TaskbarProbe.EnumerateMonitors();
         var monitor = monitors.FirstOrDefault(m => cursor.X >= m.Bounds.Left && cursor.X < m.Bounds.Right &&
-            cursor.Y >= m.Bounds.Top && cursor.Y < m.Bounds.Bottom) ?? monitors.First();
+            cursor.Y >= m.Bounds.Top && cursor.Y < m.Bounds.Bottom) ?? monitors.FirstOrDefault();
+        if (monitor is null) { Close(); return; }
+        ShowAt(monitor, cursor.X, cursor.Y);
+    }
+
+    public void ShowAt(MonitorDescriptor monitor, int cursorX, int cursorY)
+    {
+        // Measure the menu content, not the Window (which can report zero desired height
+        // before its HWND is shown). Use an explicit final size at the target monitor's DPI.
+        var panel = (FrameworkElement)Content;
+        panel.Measure(new Size(Width, double.PositiveInfinity));
+        var width = Math.Min(monitor.WorkArea.Width, (int)Math.Ceiling(Width * monitor.Scale));
+        var height = Math.Min(monitor.WorkArea.Height, (int)Math.Ceiling(panel.DesiredSize.Height * monitor.Scale));
+        if (width <= 0 || height <= 0) { Close(); return; }
+        Width = width / monitor.Scale;
+        Height = height / monitor.Scale;
+        int left = Math.Clamp(cursorX, monitor.WorkArea.Left, monitor.WorkArea.Right - width);
+        int top = Math.Clamp(cursorY - height, monitor.WorkArea.Top, monitor.WorkArea.Bottom - height);
+        var rect = new PixelRect(left, top, left + width, top + height);
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        // Prime target monitor before WPF measure, so PMv2 chooses its DPI.
-        NativeWindow.PlaceNoActivate(hwnd, new PixelRect(cursor.X, cursor.Y, cursor.X + 1, cursor.Y + 1));
-        Measure(new Size(216, double.PositiveInfinity));
-        var width = (int)Math.Ceiling(216 * monitor.Scale);
-        var height = (int)Math.Ceiling(DesiredSize.Height * monitor.Scale);
-        int left = Math.Clamp(cursor.X, monitor.WorkArea.Left, Math.Max(monitor.WorkArea.Left, monitor.WorkArea.Right - width));
-        int top = Math.Clamp(cursor.Y - height, monitor.WorkArea.Top, Math.Max(monitor.WorkArea.Top, monitor.WorkArea.Bottom - height));
+        NativeWindow.PlaceNoActivate(hwnd, rect, showWindow: false);
         Show();
-        NativeWindow.PlaceNoActivate(hwnd, new PixelRect(left, top, left + width, top + height));
+        NativeWindow.PlaceNoActivate(hwnd, rect);
         _outsideTimer.Start();
     }
     [StructLayout(LayoutKind.Sequential)] private struct PointI { public int X, Y; }

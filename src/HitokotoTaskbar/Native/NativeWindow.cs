@@ -27,7 +27,7 @@ public static class NativeWindow
     }
 
     /// <summary>Physical screen pixels. WPF Left/Top in DIPs must not be passed here.</summary>
-    public static void PlaceNoActivate(nint window, PixelRect rectangle)
+    public static void PlaceNoActivate(nint window, PixelRect rectangle, bool showWindow = true)
     {
         if (rectangle.Width <= 0 || rectangle.Height <= 0)
         {
@@ -36,7 +36,7 @@ public static class NativeWindow
         }
         if (!NativeMethods.SetWindowPos(window, NativeMethods.HwndTopmost,
             rectangle.Left, rectangle.Top, rectangle.Width, rectangle.Height,
-            NativeMethods.SwpNoActivate | NativeMethods.SwpShowWindow | NativeMethods.SwpNoOwnerZOrder))
+            NativeMethods.SwpNoActivate | (showWindow ? NativeMethods.SwpShowWindow : 0) | NativeMethods.SwpNoOwnerZOrder))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "无法放置任务栏一言窗口。");
     }
 

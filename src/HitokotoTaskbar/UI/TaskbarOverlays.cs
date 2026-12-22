@@ -3,18 +3,19 @@ using HitokotoTaskbar.Native;
 
 namespace HitokotoTaskbar.UI;
 
-/// <summary>One quote and appearance, with an independent overlay for each usable taskbar.</summary>
-public sealed class TaskbarOverlays(Action next, Action menu) : IDisposable
+/// <summary>Each taskbar owns its content and sends interactions with its display ID.</summary>
+public sealed class TaskbarOverlays(Action<string> next, Action<string> menu) : IDisposable
 {
     private readonly Dictionary<string, OverlayWindow> _windows = new(StringComparer.OrdinalIgnoreCase);
     private AppSettings _settings = new();
-    private HitokotoQuote? _quote;
-    private string? _status;
+    private IReadOnlyDictionary<string, HitokotoQuote> _quotes = new Dictionary<string, HitokotoQuote>();
+    private IReadOnlyDictionary<string, string> _statuses = new Dictionary<string, string>();
 
-    public void Apply(AppSettings settings, HitokotoQuote? quote, string? status = null)
+    public void Apply(AppSettings settings, IReadOnlyDictionary<string, HitokotoQuote> quotes,
+        IReadOnlyDictionary<string, string> statuses)
     {
-        (_settings, _quote, _status) = (settings, quote, status);
-        foreach (var window in _windows.Values) window.Apply(settings, quote, status);
+        (_settings, _quotes, _statuses) = (settings, quotes, statuses);
+        foreach (var (device, window) in _windows) ApplyTo(device, window);
     }
 
     public void Place(IReadOnlyList<TaskbarSnapshot> snapshots, Func<PixelRect, bool>? isFullscreen = null)
@@ -43,13 +44,16 @@ public sealed class TaskbarOverlays(Action next, Action menu) : IDisposable
                 _windows.Add(device, window);
                 window.Closed += (_, _) => _windows.Remove(device);
                 window.InitializeHandle();
-                window.NextRequested += next;
-                window.MenuRequested += menu;
-                window.Apply(_settings, _quote, _status);
+                window.NextRequested += () => next(device);
+                window.MenuRequested += () => menu(device);
+                ApplyTo(device, window);
             }
             window.ShowAt(window.MeasurePlacement(snapshot), snapshot.Monitor.Scale);
         }
     }
+
+    private void ApplyTo(string device, OverlayWindow window) =>
+        window.Apply(_settings, _quotes.GetValueOrDefault(device), _statuses.GetValueOrDefault(device));
 
     public bool Conceal(string device)
     {

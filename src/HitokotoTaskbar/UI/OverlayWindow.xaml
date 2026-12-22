@@ -5,9 +5,9 @@
  Background="Transparent" ShowInTaskbar="False" ShowActivated="False"
  ResizeMode="NoResize" Focusable="False" Topmost="True" Width="1" Height="1"
  UseLayoutRounding="True" SnapsToDevicePixels="True">
- <!-- Zero-alpha pixels pass through this layered window. Only rendered glyphs are
-      clickable; no transparent full-taskbar input surface is created. -->
- <Border x:Name="HitSurface" Background="Transparent" Padding="1,0" Cursor="Hand"
+ <!-- Alpha 1/255 keeps spaces clickable without a visible box. The window is still
+      constrained to the measured text inside the taskbar's safe region. -->
+ <Border x:Name="HitSurface" Background="#01000000" Padding="1,0" Cursor="Hand"
          MouseLeftButtonUp="OnNext" MouseRightButtonUp="OnMenu">
   <TextBlock x:Name="QuoteText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
              VerticalAlignment="Center" FontWeight="Normal" Focusable="False">

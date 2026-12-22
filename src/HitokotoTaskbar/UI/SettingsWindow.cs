@@ -30,7 +30,7 @@ public sealed class SettingsWindow : Window
         settings = settings.Validated();
         _original = settings;
         _save = save;
-        Title = $"Hitokoto Taskbar {App.VersionName} · 设置";
+        Title = $"Hitokoto Taskbar {App.DisplayVersion} · 设置";
         Width = 580;
         Height = 760;
         MinWidth = 460;
@@ -63,7 +63,7 @@ public sealed class SettingsWindow : Window
         Section(stack, "内容与刷新");
         AddSentenceFilters(stack, settings);
         Field(stack, "RefreshIntervalMinutes", "自动刷新间隔（分钟，1–1440）", settings.RefreshIntervalMinutes);
-        Hint(stack, "手动刷新至少间隔 15 秒；网络失败时继续显示缓存。");
+        Hint(stack, "双屏各显示不同的一句。点文字只刷新当前屏；网络失败时继续显示缓存。");
         var advanced = new StackPanel { Margin = new Thickness(14, 2, 0, 0) };
         Field(advanced, "ApiUrl", "API 地址（HTTPS）", settings.ApiUrl);
         Hint(advanced, "分类和字数以上方设置为准。使用官方接口时，无需修改这里。");

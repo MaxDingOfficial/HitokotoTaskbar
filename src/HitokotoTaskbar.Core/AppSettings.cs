@@ -30,6 +30,7 @@ public sealed partial class AppSettings
     public bool ShowTrayIcon { get; set; } = true;
     public bool AutoStart { get; set; }
     public HitokotoQuote? LastQuote { get; set; }
+    public Dictionary<string, HitokotoQuote> LastQuotesByDisplay { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public AppSettings Copy() => (AppSettings)MemberwiseClone();
 
@@ -64,10 +65,19 @@ public sealed partial class AppSettings
         copy.VerticalOffset = Clamp(VerticalOffset, -100, 100, 0);
         copy.MaxWidth = Clamp(MaxWidth, 80, 2000, 500);
         copy.MonitorDeviceName = (MonitorDeviceName ?? "").Trim();
-        if (copy.LastQuote is { } quote && (string.IsNullOrWhiteSpace(quote.Text) || quote.Text.Length > 8192))
-            copy.LastQuote = null;
+        if (!IsValidQuote(copy.LastQuote)) copy.LastQuote = null;
+        copy.LastQuotesByDisplay = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var (device, quote) in LastQuotesByDisplay ?? [])
+        {
+            if (copy.LastQuotesByDisplay.Count >= 32) break;
+            if (!string.IsNullOrWhiteSpace(device) && device.Length <= 128 && IsValidQuote(quote))
+                copy.LastQuotesByDisplay[device] = quote;
+        }
         return copy;
     }
+
+    private static bool IsValidQuote(HitokotoQuote? quote) =>
+        quote is not null && !string.IsNullOrWhiteSpace(quote.Text) && quote.Text.Length <= 8192;
 
     public static bool IsSupportedApiUrl(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
