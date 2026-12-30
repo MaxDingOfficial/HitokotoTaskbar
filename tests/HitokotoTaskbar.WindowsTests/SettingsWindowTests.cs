@@ -15,6 +15,45 @@ namespace HitokotoTaskbar.WindowsTests;
 public sealed class SettingsWindowTests
 {
     [Fact]
+    public Task ThemeIsPreviewedLocallyAndSavedWithoutChangingTaskbarColors() => StaTest.RunAsync(async scope =>
+    {
+        var original = new AppSettings { TextColor = "#CD9842", ShowOnAllDisplays = true };
+        AppSettings? saved = null;
+        var window = scope.Own(new SettingsWindow(original, "测试", s => { saved = s; return null; }));
+        var picker = Assert.IsType<ComboBox>(window.FindName("ThemePicker"));
+        var preview = Assert.IsType<TextBlock>(window.FindName("QuotePreview"));
+        var color = Assert.IsType<SolidColorBrush>(preview.Foreground).Color;
+        var page = Assert.IsType<Grid>(window.Content);
+        window.ShowInTaskbar = false;
+        window.Opacity = 0;
+        window.Show();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Assert.Equal("light", picker.SelectedValue);
+        var light = Assert.IsType<SolidColorBrush>(page.Background).Color;
+        picker.SelectedValue = "dark";
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var dark = Assert.IsType<SolidColorBrush>(page.Background).Color;
+        Assert.True(light.R > dark.R);
+        Assert.Equal(color, Assert.IsType<SolidColorBrush>(preview.Foreground).Color);
+        Assert.Equal("light", original.SettingsTheme);
+        picker.SelectedValue = "system";
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Assert.Single(Descendants<Button>(window), b => Equals(b.Content, "保存设置"))
+            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.NotNull(saved);
+        Assert.Equal("system", saved.SettingsTheme);
+        Assert.Equal(original.TextColor, saved.TextColor);
+        Assert.True(saved.ShowOnAllDisplays);
+        var reopened = scope.Own(new SettingsWindow(saved, "测试", _ => throw new System.InvalidOperationException()));
+        var restored = Assert.IsType<ComboBox>(reopened.FindName("ThemePicker"));
+        Assert.Equal("system", restored.SelectedValue);
+        restored.SelectedValue = "light";
+        Assert.Single(Descendants<Button>(reopened), b => Equals(b.Content, "取消"))
+            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal("system", saved.SettingsTheme);
+    });
+
+    [Fact]
     public Task NavigationKeepsDraftAndInvalidInputReturnsToItsPage() => StaTest.RunAsync(scope =>
     {
         AppSettings? saved = null;
@@ -121,7 +160,7 @@ public sealed class SettingsWindowTests
 
         shortest.Text = "8";
         longest.Text = "18";
-        Assert.Single(Descendants<ComboBox>(window)).SelectedValue = "*";
+        Assert.IsType<ComboBox>(window.FindName("MonitorPicker")).SelectedValue = "*";
         save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.NotNull(saved);
         Assert.Equal(original.ApiUrl, saved.ApiUrl);

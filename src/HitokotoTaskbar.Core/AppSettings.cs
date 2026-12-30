@@ -23,6 +23,7 @@ public sealed partial class AppSettings
     public double MaxWidth { get; set; } = 500;
     public string MonitorDeviceName { get; set; } = "";
     public bool ShowOnAllDisplays { get; set; }
+    public string SettingsTheme { get; set; } = "light";
     public bool AutomaticallyCheckForUpdates { get; set; } = true;
     public string? LastOpenedUpdateVersion { get; set; }
     public bool ShowQuoteIcon { get; set; } = true;
@@ -38,6 +39,7 @@ public sealed partial class AppSettings
     public AppSettings Validated()
     {
         var copy = Copy();
+        copy.SettingsTheme = SettingsTheme is "dark" or "system" ? SettingsTheme : "light";
         copy.ApiUrl = IsSupportedApiUrl(ApiUrl) ? ApiUrl.Trim() : DefaultApiUrl;
         copy.Categories = new string((Categories ?? "").ToLowerInvariant()
             .Where(character => character is >= 'a' and <= 'l').Distinct().ToArray());

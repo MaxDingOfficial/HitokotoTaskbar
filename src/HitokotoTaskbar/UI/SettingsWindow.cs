@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -28,7 +27,9 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         _original = settings.Validated();
         _save = save;
-        Title = "Hitokoto Taskbar · 设置";
+        ThemePicker.SelectedValue = _original.SettingsTheme;
+        ThemePicker.SelectionChanged += (_, _) => ApplyTheme();
+        ApplyTheme();
         BuildLabel.Text = $"v{App.DisplayVersion}";
         Height = Math.Clamp(SystemParameters.WorkArea.Height - 24, MinHeight, Height);
         Width = Math.Clamp(SystemParameters.WorkArea.Width - 24, MinWidth, Width);
@@ -42,7 +43,7 @@ public sealed partial class SettingsWindow : Window
         foreach (var (code, label) in Categories)
         {
             var check = new CheckBox { Content = label, IsChecked = _original.Categories.Contains(code),
-                Style = (Style)FindResource("Category") };
+                MinHeight = 34, HorizontalAlignment = HorizontalAlignment.Left };
             check.Checked += (_, _) => UpdateCategorySummary();
             check.Unchecked += (_, _) => UpdateCategorySummary();
             CategoryGrid.Children.Add(check);
@@ -84,16 +85,18 @@ public sealed partial class SettingsWindow : Window
         UpdatePreview();
     }
 
-    protected override void OnSourceInitialized(EventArgs e)
+    private void ApplyTheme()
     {
-        base.OnSourceInitialized(e);
-        int useDarkTitle = 1;
-        _ = DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle,
-            20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref useDarkTitle, sizeof(int));
+        // Scope Fluent to the settings window. The transparent overlay keeps its own colors.
+#pragma warning disable WPF0001 // Window.ThemeMode is marked experimental in .NET 10.
+        ThemeMode = (ThemePicker.SelectedValue as string) switch
+        {
+            "dark" => System.Windows.ThemeMode.Dark,
+            "system" => System.Windows.ThemeMode.System,
+            _ => System.Windows.ThemeMode.Light
+        };
+#pragma warning restore WPF0001
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
     public void UpdateStatus(string status)
     {
@@ -111,10 +114,14 @@ public sealed partial class SettingsWindow : Window
     {
         foreach (var (nav, page) in _pages)
             page.Visibility = selected == nav ? Visibility.Visible : Visibility.Collapsed;
-        PreviewBanner.Visibility = selected == GeneralNav ? Visibility.Collapsed : Visibility.Visible;
-        PageTitle.Text = selected.Content.ToString();
-        ErrorText.Text = "";
+        SetError("");
         Scroller.ScrollToTop();
+    }
+
+    private void SetError(string message)
+    {
+        ErrorText.Text = message;
+        BuildLabel.Visibility = message.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateCategorySummary()
@@ -195,6 +202,7 @@ public sealed partial class SettingsWindow : Window
         try
         {
             var s = _original.Copy();
+            s.SettingsTheme = ThemePicker.SelectedValue as string ?? "light";
             s.Categories = new string(_categories.Where(item => item.Check.IsChecked == true).Select(item => item.Code).ToArray());
             s.MinimumSentenceLength = SentenceLength(MinimumSentenceLength, 0, "最短字数");
             s.MaximumSentenceLength = SentenceLength(MaximumSentenceLength, 1, "最长字数");
@@ -225,14 +233,14 @@ public sealed partial class SettingsWindow : Window
                 (!s.ApiUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && s.ApiUrl != _original.ApiUrl))
                 throw new InvalidFieldException(ApiUrl, "请使用有效的 HTTPS 地址，且不要包含账号密码。");
             var error = _save(s);
-            if (error is not null) { ErrorText.Text = error; return; }
+            if (error is not null) { SetError(error); return; }
             Close();
         }
         catch (InvalidFieldException problem)
         {
             var (nav, _) = _pages.First(pair => pair.Page.IsAncestorOf(problem.Field));
             nav.IsChecked = true;
-            ErrorText.Text = problem.Message;
+            SetError(problem.Message);
             problem.Field.BringIntoView();
             problem.Field.Focus();
             problem.Field.SelectAll();
